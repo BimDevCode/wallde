@@ -220,8 +220,10 @@ export const useStore = create<AppState>()(
       visibleLevel: 2,
       selected: null,
       assignments: defaultAssignments(),
-      lamps: defaultLamps(),
-      furniture: [],
+      // A new visitor sees the flat furnished: the sample layout follows the arrangement on the
+      // developer's plan. Whatever they then change is kept in the browser and replaces this.
+      lamps: [...defaultLamps(), ...sampleLamps()],
+      furniture: sampleFurniture(),
       products: [],
       sun: { on: true, hour: 14.5, intensity: 3.4 },
       ambient: 0.55,

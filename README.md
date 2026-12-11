@@ -38,14 +38,17 @@ Then open http://localhost:5173.
 - **Light** — time of day moves the sun. Add ceiling lights, pendants, downlights and floor lamps, drag
   them into place, and set each one's brightness, colour, hanging height or beam angle.
 - **Furnish** — about 30 resizable pieces (sofas, tables, kitchen units, beds, wardrobes, bathroom
-  fittings). Pick one and click a floor; drag to move, `R` to turn, `Delete` to remove. *Sample layout*
-  furnishes every room as a starting point. Furniture is solid when you walk.
+  fittings). Pick one and click a floor; drag to move, `R` to turn, `Delete` to remove. The flat opens
+  furnished with a sample layout that follows the developer's plan; *Sample layout* brings it back and
+  *Clear* empties the flat. Furniture is solid when you walk.
 - **Finishes** — click any floor, wall or ceiling, then choose a material, tint it, resize or turn the
   pattern, or upload your own texture image. A wall can be styled alone, with its room, its storey, or
   the whole flat. In walk mode `Q`/`E` step through materials and `L` switches the room light.
 - **Export** — IFC for Revit, GLB for everything else.
 
-Finishes, lights and furniture are remembered in the browser between visits.
+Finishes, lights and furniture you change are remembered in the browser between visits. They are not
+written to the project files, so another browser or a fresh copy of the project starts from the sample
+layout again.
 
 ## Rendering speed
 
