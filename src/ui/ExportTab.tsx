@@ -4,6 +4,7 @@ import { IconBuildingSkyscraper, IconCube, IconInfoCircle } from '@tabler/icons-
 import { downloadGlb, downloadIfc } from '../export/download';
 import { LEVELS, PROJECT, ROOMS, STAIRS, WALLS } from '../model/apartment.ts';
 import { useStore } from '../state/store';
+import { LayoutFile } from './LayoutFile';
 
 const doors = WALLS.flatMap((w) => w.openings ?? []);
 
@@ -26,6 +27,8 @@ export function ExportTab() {
 
   return (
     <Stack gap="lg">
+      <LayoutFile />
+
       <Stack gap={8}>
         <div className="section-title">Revit</div>
         <Button leftSection={<IconBuildingSkyscraper size={16} />} onClick={downloadIfc}>

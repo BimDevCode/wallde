@@ -5,6 +5,7 @@ import { LEVELS, ROOMS, groupOf, polygonCentroid, roomAt, roomById } from '../mo
 import { furnitureDef, lampDef, sampleFurniture, sampleLamps } from '../model/furniture.ts';
 import type { FurnitureItem, Lamp, LampKind, Product, Room } from '../model/types.ts';
 import { defaultAssignment, registerCustomPreset, type Assignment, type MaterialPreset } from '../materials/library';
+import { layoutOf, resolveLayout, serializeLayout, type Layout, type LayoutSlice } from './layout.ts';
 import { QUALITY, type QualityId } from '../scene/quality';
 
 // ───────────── Static scene description ─────────────
@@ -150,6 +151,8 @@ interface AppState {
   /** First point of a measurement in progress, and where its second end would land right now. */
   measureStart: Point3 | null;
   measureHover: Point3 | null;
+  /** The project's layout file as it was last read or written, in canonical form; null if there is none. */
+  projectLayout: string | null;
 
   setMode: (mode: Mode) => void;
   setVisibleLevel: (level: number) => void;
@@ -184,6 +187,8 @@ interface AppState {
   removeFurniture: (id: string) => void;
   duplicateFurniture: (id: string) => void;
   furnishSample: () => void;
+  /** Replaces the furniture, lights and finishes with those of a layout file. */
+  applyLayout: (layout: Layout) => void;
   clearFurniture: () => void;
 
   // Placing and picking
@@ -213,21 +218,41 @@ export function roomAnchor(room: Room): [number, number] {
 
 const START_ROOM = roomById('salon')!;
 
+const STORAGE_KEY = 'botanika-5m2';
+
+/** Whether this browser already holds an arrangement of its own — read before the store can write one. */
+export const savedInBrowser = (() => {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem(STORAGE_KEY) !== null;
+  } catch {
+    return false;
+  }
+})();
+
+/**
+ * What a new visitor sees when the project has no layout file: the flat furnished with the sample
+ * layout, which follows the arrangement on the developer's plan.
+ */
+function defaultSlice(): LayoutSlice {
+  return {
+    assignments: defaultAssignments(),
+    lamps: [...defaultLamps(), ...sampleLamps()],
+    furniture: sampleFurniture(),
+    products: [],
+    sun: { on: true, hour: 14.5, intensity: 3.4 },
+    ambient: 0.55,
+    exposure: 1,
+  };
+}
+
 export const useStore = create<AppState>()(
   persist(
     (set, get) => ({
       mode: 'orbit',
       visibleLevel: 2,
       selected: null,
-      assignments: defaultAssignments(),
-      // A new visitor sees the flat furnished: the sample layout follows the arrangement on the
-      // developer's plan. Whatever they then change is kept in the browser and replaces this.
-      lamps: [...defaultLamps(), ...sampleLamps()],
-      furniture: sampleFurniture(),
-      products: [],
-      sun: { on: true, hour: 14.5, intensity: 3.4 },
-      ambient: 0.55,
-      exposure: 1,
+      // Whatever the visitor then changes is kept in the browser and replaces this.
+      ...defaultSlice(),
       ao: false,
       shadows: true,
       context: true,
@@ -254,6 +279,7 @@ export const useStore = create<AppState>()(
       measures: [],
       measureStart: null,
       measureHover: null,
+      projectLayout: null,
 
       setMode: (mode) => set({ mode, locked: false, capture: 'ok', placing: null, ghost: null, measureStart: null, measureHover: null }),
       setTool: (tool) => set({ tool, placing: null, ghost: null, measureStart: null, measureHover: null }),
@@ -361,6 +387,16 @@ export const useStore = create<AppState>()(
           picked: null,
           rev: s.rev + 1,
         })),
+      applyLayout: (layout) =>
+        set((s) => {
+          const slice = resolveLayout(layout, defaultAssignments());
+          return {
+            ...slice,
+            lamps: slice.lamps.slice(0, MAX_LAMPS),
+            picked: null, selected: null, placing: null, ghost: null,
+            rev: s.rev + 1,
+          };
+        }),
       clearFurniture: () =>
         set((s) => ({ furniture: [], picked: s.picked?.type === 'furniture' ? null : s.picked, rev: s.rev + 1 })),
 
@@ -411,7 +447,7 @@ export const useStore = create<AppState>()(
       setProducts: (products) => set({ products }),
     }),
     {
-      name: 'botanika-5m2',
+      name: STORAGE_KEY,
       version: 6,
       // Older saves are carried forward rather than dropped, so nothing the user arranged is lost.
       // 4 → 5 brought the render presets. 5 → 6 re-traced the walls from the developer's flat card,
@@ -459,6 +495,24 @@ export const useStore = create<AppState>()(
     },
   ),
 );
+
+/**
+ * A piece of state as layout-file text, with how many surfaces carry a finish of their own and how
+ * many had to be left out because they use an uploaded image.
+ */
+export function layoutText(slice: LayoutSlice): { text: string; uploads: number; finishes: number } {
+  const { layout, uploads } = layoutOf(slice, defaultAssignments());
+  return { text: serializeLayout(layout), uploads, finishes: Object.keys(layout.finishes).length };
+}
+
+export const currentLayoutText = (): string => layoutText(useStore.getState()).text;
+export const pristineLayoutText = (): string => layoutText(defaultSlice()).text;
+
+/** A layout file as this app would hold it once loaded: the text to compare the current state against. */
+export function settledLayoutText(layout: Layout): string {
+  const slice = resolveLayout(layout, defaultAssignments());
+  return layoutText({ ...slice, lamps: slice.lamps.slice(0, MAX_LAMPS) }).text;
+}
 
 /** Which surfaces a material change should reach, relative to the selected one. */
 export type Scope = 'surface' | 'room' | 'level' | 'all';

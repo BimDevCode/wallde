@@ -2,3 +2,6 @@ node_modules
 dist
 *.local
 .DS_Store
+
+# Left behind only if a layout save is interrupted
+layout.json.tmp

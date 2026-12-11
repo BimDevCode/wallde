@@ -44,11 +44,29 @@ Then open http://localhost:5173.
 - **Finishes** — click any floor, wall or ceiling, then choose a material, tint it, resize or turn the
   pattern, or upload your own texture image. A wall can be styled alone, with its room, its storey, or
   the whole flat. In walk mode `Q`/`E` step through materials and `L` switches the room light.
-- **Export** — IFC for Revit, GLB for everything else.
+- **Export** — the layout file (see below), IFC for Revit, GLB for everything else.
 
-Finishes, lights and furniture you change are remembered in the browser between visits. They are not
-written to the project files, so another browser or a fresh copy of the project starts from the sample
-layout again.
+### Keeping an arrangement with the project
+
+Finishes, lights and furniture you change are remembered in the browser between visits — but only in
+that browser. To keep an arrangement with the project, save it as a layout file:
+
+- **Save to project** (Export tab, shown while running `npm run dev`) writes `layout.json` into the
+  project folder. Commit that file and the arrangement travels with the repository.
+- **Download** saves the same file wherever you like; **Load file…** shows a layout from disk. Loading
+  replaces what is on screen, so it asks first.
+
+The app opens with the project's `layout.json` when there is one, and with the sample layout when there
+is not. The repository comes with a `layout.json` holding the sample arrangement; saving replaces it. If your browser holds changes that are not in the file, it keeps them and the Export tab says
+that the two differ; *Go back to the file* drops your changes. When the file itself changes — after a
+`git pull`, say — a browser that had nothing unsaved picks the new version up by itself. A build
+(`npm run build`) carries a copy of the file as it was when it was built.
+
+`layout.json` is plain text with one piece of furniture or one light per line, so a commit shows exactly
+what moved. It holds the furniture, the lights, the time of day and brightness, the imported product
+list, and every surface whose finish differs from the one it comes with. It cannot carry a texture
+image you uploaded: those surfaces are saved with their original finish, and the Export tab says how
+many. Screen settings such as render quality and the walk-through camera stay in the browser.
 
 ## Rendering speed
 
@@ -183,6 +201,9 @@ The grey blocks around the flat stand in for neighbouring units; they are contex
 | `src/scene/` | The three.js scene: model, sun and lamps, orbit and walk cameras, render pipeline and presets |
 | `src/ui/` | The control panel, minimap and on-screen hints |
 | `src/state/store.ts` | App state |
+| `src/state/layout.ts` | The layout file: its format, and the checks on anything read from one |
+| `src/state/project.ts` | Reading and writing the project's `layout.json`; which wins on opening, file or browser |
+| `vite.config.ts` | Besides the build: serves `layout.json` and lets the page on this computer write it |
 
 Built with Vite 8, React 19, TypeScript 7, three.js r187 with React Three Fiber 9 and drei 10,
 Mantine 9 for the interface, and Zustand for state.
