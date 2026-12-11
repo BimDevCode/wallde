@@ -5,6 +5,7 @@ import { useStore } from './state/store';
 import { ControlPanel } from './ui/ControlPanel';
 import { Hud } from './ui/Hud';
 import { Minimap } from './ui/Minimap';
+import { Toolbar } from './ui/Toolbar';
 
 /** Keeps a rendering error from leaving a silent blank page. */
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
@@ -33,7 +34,11 @@ function useShortcuts() {
       const s = useStore.getState();
       if (e.key === 'Escape') {
         if (s.placing) s.startPlacing(null);
+        else if (s.measureStart) s.setTool('measure');
+        else if (s.tool === 'measure' && !document.pointerLockElement) s.setTool('select');
         else if (s.picked) s.pick(null);
+      } else if (e.code === 'KeyM') {
+        s.setTool(s.tool === 'measure' ? 'select' : 'measure');
       } else if ((e.key === 'Delete' || e.key === 'Backspace') && s.picked) {
         e.preventDefault();
         s.removePicked();
@@ -50,14 +55,16 @@ function useShortcuts() {
 export function App() {
   const mode = useStore((s) => s.mode);
   const placing = useStore((s) => s.placing !== null);
+  const measuring = useStore((s) => s.tool === 'measure');
   useShortcuts();
   return (
     <ErrorBoundary>
       <div className="app">
-        <div className={`viewport${mode === 'walk' ? ' walking' : ''}${placing && mode === 'orbit' ? ' placing' : ''}`}>
+        <div className={`viewport${mode === 'walk' ? ' walking' : ''}${placing && mode === 'orbit' ? ' placing' : ''}${measuring ? ' measuring' : ''}`}>
           <Viewer />
         </div>
         <ControlPanel />
+        <Toolbar />
         <Minimap />
         <Hud />
       </div>

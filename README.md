@@ -27,8 +27,14 @@ Then open http://localhost:5173.
 - **Overview** — drag to orbit, right-drag to pan, scroll to zoom. *Show up to* lifts off the storeys
   above the one you pick. Double-click a floor to drop into walk mode there.
 - **Walk through** — click the view to capture the mouse, then `W A S D` to move, `Shift` to run,
-  `Esc` to release. Stairs, doors, walls and balcony rails behave as you would expect. If the browser
-  refuses mouse capture, drag to look instead.
+  `Esc` to release. Stairs, doors, walls and balcony rails behave as you would expect. Browsers refuse
+  mouse capture for about a second after `Esc`; the app then asks you to click once more. Where capture
+  is not available at all, drag to look and click to select.
+- **Walk camera** — in walk mode, View has sliders for the field of view (40–100°), the eye height
+  (90–210 cm) and the mouse sensitivity. A narrower view shows rooms closer to how they feel in person.
+- **Measure** — switch from Select to Measure at the top of the view (or press `M`) and click two
+  points. Ends catch on corners and edges; hold `Shift` to measure square to the walls and `Alt` to
+  place a point freely. Every room's width and depth is also listed next to its area.
 - **Light** — time of day moves the sun. Add ceiling lights, pendants, downlights and floor lamps, drag
   them into place, and set each one's brightness, colour, hanging height or beam angle.
 - **Furnish** — about 30 resizable pieces (sofas, tables, kitchen units, beds, wardrobes, bathroom
@@ -111,17 +117,53 @@ itself, which only runs on Windows.
 
 ## Accuracy
 
-The plan was a brochure image, so dimensions were measured off it using its 0–5 m scale bar. Room areas
-computed from the traced outlines, less the installation shafts, are within about 3 % of the brochure
-table (the brochure's hall, corridor and vestibule figures also count the stairs, so those are not
-comparable one to one). Three things are assumed rather than read from the plan — change them in
-`src/model/apartment.ts`:
+The model is traced from the developer's flat card for M2/G9 (building 5), whose drawing is 100 px per
+metre against its own scale bar, so walls sit within about a centimetre of the drawing. Compared with
+the card's schedule:
 
-- Storey height: 2.90 m floor to floor, 2.65 m clear (`F2F`, `SLAB`).
+| | Card | Model |
+| --- | --- | --- |
+| Overall width | — | 7.31 m |
+| Salon z aneksem kuchennym | 27.47 m² | 27.31 m² |
+| Pokój / Pokój 2 / Pokój 3 | 11.21 / 12.88 / 23.76 m² | 11.50 / 13.06 / 24.17 m² |
+| Łazienka / Łazienka 2 / WC | 4.42 / 4.17 / 1.83 m² | 4.58 / 4.32 / 1.91 m² |
+| Pom. gospodarcze | 2.49 m² | 2.61 m² |
+| Balkon / Taras | 4.15 / 6.14 m² | 4.13 / 6.15 m² |
+
+The small rooms read 3–5 % larger in the model because the card measures between finished (plastered)
+surfaces, about 1.5 cm in from the wall lines it draws; allowing for that, every room agrees within
+about 1 %. The card's hall, corridor and vestibule figures also count the stairs, so they are not
+comparable one to one.
+
+Three things are not on the card and are assumed — change them in `src/model/apartment.ts`:
+
+- Storey height: 2.90 m floor to floor, 2.65 m clear (`F2F`, `SLAB`). The card does show the stairs:
+  16 risers in the lower flight and 17 in the upper, 27 cm treads.
 - Window sills at 0.85 m, window and balcony-door heads at 2.35 m, internal doors 2.05 m.
-- The ground-floor vestibule sits in front of the stair tower, because the plan draws the lower flight
-  filling the tower. A short wall closing the low space under the upper flight is also added.
+- A short wall closing the low space under the upper flight.
 
+### Ceiling height
+
+No drawing gives the ceiling height, so the 2.65 m is a placeholder. Two of the developer's renders were
+measured against their door leaves (taken as a standard 2.03 m leaf) after solving each camera from its
+perspective lines:
+
+| Room | Ceiling ÷ door leaf | Ceiling |
+| --- | --- | --- |
+| Living room, 1 piętro | 1.27 | about 2.58 m |
+| Pokój 3, 2 piętro | 1.23 | about 2.50 m |
+
+Both renders solve to the same lens and the same camera height (about 1.39 m), and in the living room
+the distance from the west wall to the corner of the WC block comes out at 4.57 m against 4.51 m on the
+card. With 17 cm risers the stairs agree: 17 risers make 2.89 m floor to floor above 1 piętro (2.58 m of
+room plus about 0.31 m of slab and floor) and 16 make 2.72 m below it, which would leave roughly 2.40 m
+clear on the parter.
+
+These are estimates of what the visualiser modelled, good to a few centimetres, not as-built figures: a
+door leaf modelled at 2.00 m or 2.05 m would move both by −4 or +3 cm. **The model does not use them
+yet** — it still has 2.65 m on every level.
+
+The sample furniture follows the arrangement drawn on the card, which the card itself calls indicative.
 The grey blocks around the flat stand in for neighbouring units; they are context only.
 
 ## How it is put together

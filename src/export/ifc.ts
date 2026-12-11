@@ -13,7 +13,7 @@ import { furnitureDef, lampDef } from '../model/furniture.ts';
 import type { FurnitureItem, Lamp, Opening, Vec2, Wall } from '../model/types.ts';
 
 /** IFC has Y pointing north; the plan's Z points south. Flipping about this line keeps Y positive. */
-const NORTH_EDGE = 14;
+const NORTH_EDGE = 14.5;
 
 interface Ref { ref: number }
 interface Raw { raw: string }

@@ -1,8 +1,10 @@
-import { ActionIcon, Kbd, SegmentedControl, Stack, Switch, Text, Tooltip, UnstyledButton } from '@mantine/core';
-import { IconWalk } from '@tabler/icons-react';
+import { ActionIcon, Button, Group, Kbd, SegmentedControl, Slider, Stack, Switch, Text, Tooltip, UnstyledButton } from '@mantine/core';
+import { IconRuler2, IconTrash, IconWalk } from '@tabler/icons-react';
 import { LEVELS, ROOMS } from '../model/apartment.ts';
+import { formatLength, lengthOf } from '../scene/Measure';
 import { QUALITY, type QualityId } from '../scene/quality';
 import { roomAnchor, useStore } from '../state/store';
+import { sizeLabel } from './format';
 
 const LISTED = ROOMS.filter((r) => r.floor !== false);
 
@@ -17,7 +19,12 @@ export function ViewTab() {
   const autoResolution = useStore((s) => s.autoResolution);
   const dpr = useStore((s) => s.dpr);
   const fps = useStore((s) => s.fps);
-  const { setMode, setVisibleLevel, goToRoom, walkTo, patch, setQuality } = useStore.getState();
+  const walkFov = useStore((s) => s.walkFov);
+  const eyeHeight = useStore((s) => s.eyeHeight);
+  const lookSpeed = useStore((s) => s.lookSpeed);
+  const tool = useStore((s) => s.tool);
+  const measures = useStore((s) => s.measures);
+  const { setMode, setVisibleLevel, goToRoom, walkTo, patch, setQuality, setTool, removeMeasure, clearMeasures } = useStore.getState();
 
   return (
     <Stack gap="lg">
@@ -50,6 +57,66 @@ export function ViewTab() {
         </Stack>
       )}
 
+      {mode === 'walk' && (
+        <Stack gap={10}>
+          <div className="section-title">Walk camera</div>
+          <div>
+            <Group justify="space-between" mb={4}>
+              <Text size="sm">Field of view</Text>
+              <Text size="sm" c="dimmed">{Math.round(walkFov)}°</Text>
+            </Group>
+            <Slider min={40} max={100} step={1} value={walkFov} onChange={(v) => patch({ walkFov: v })} label={null} marks={[{ value: 70 }]} />
+          </div>
+          <div>
+            <Group justify="space-between" mb={4}>
+              <Text size="sm">Eye height</Text>
+              <Text size="sm" c="dimmed">{Math.round(eyeHeight * 100)} cm</Text>
+            </Group>
+            <Slider min={0.9} max={2.1} step={0.01} value={eyeHeight} onChange={(v) => patch({ eyeHeight: v })} label={null} marks={[{ value: 1.62 }]} />
+          </div>
+          <div>
+            <Group justify="space-between" mb={4}>
+              <Text size="sm">Mouse sensitivity</Text>
+              <Text size="sm" c="dimmed">×{lookSpeed.toFixed(1)}</Text>
+            </Group>
+            <Slider min={0.3} max={2.5} step={0.1} value={lookSpeed} onChange={(v) => patch({ lookSpeed: v })} label={null} marks={[{ value: 1 }]} />
+          </div>
+          <Text size="xs" c="dimmed">
+            A narrow view (50–60°) shows rooms closer to how they feel in person; a wide one fits more in but stretches the edges.
+          </Text>
+        </Stack>
+      )}
+
+      <Stack gap={6}>
+        <Group justify="space-between">
+          <div className="section-title">Measurements</div>
+          <Group gap={6}>
+            <Button size="compact-xs" variant={tool === 'measure' ? 'light' : 'default'} leftSection={<IconRuler2 size={13} />} onClick={() => setTool(tool === 'measure' ? 'select' : 'measure')}>
+              {tool === 'measure' ? 'Measuring' : 'Measure'}
+            </Button>
+            {measures.length > 0 && <Button size="compact-xs" variant="default" onClick={clearMeasures}>Clear</Button>}
+          </Group>
+        </Group>
+        {measures.length === 0 ? (
+          <Text size="xs" c="dimmed">
+            Click two points in the view. Ends catch on corners; hold <Kbd size="xs">Shift</Kbd> to measure square to the walls,{' '}
+            <Kbd size="xs">Alt</Kbd> to place a point freely.
+          </Text>
+        ) : (
+          measures.map((m, i) => (
+            <div key={m.id} className="room-row" style={{ cursor: 'default' }}>
+              <span style={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{formatLength(lengthOf(m.a, m.b))}</span>
+              <span className="area" style={{ marginLeft: 0, flex: 1 }}>
+                across {formatLength(Math.hypot(m.b[0] - m.a[0], m.b[2] - m.a[2]))} · up {formatLength(Math.abs(m.b[1] - m.a[1]))}
+              </span>
+              <ActionIcon size="sm" variant="subtle" color="gray" aria-label={`Remove measurement ${i + 1}`} onClick={() => removeMeasure(m.id)}>
+                <IconTrash size={13} />
+              </ActionIcon>
+            </div>
+          ))
+        )}
+      </Stack>
+
       <Stack gap={6}>
         <div className="section-title">Rooms</div>
         {[...LEVELS].reverse().map((level) => (
@@ -63,7 +130,10 @@ export function ViewTab() {
                 className={`room-row${current === room.id ? ' current' : ''}`}
                 onClick={() => goToRoom(room.id)}
               >
-                {room.name}
+                <span>
+                  {room.name}
+                  <span className="room-size">{sizeLabel(room)}</span>
+                </span>
                 <span className="area">{room.area ? `${room.area.toFixed(2)} m²` : '—'}</span>
                 {mode === 'orbit' && (
                   <Tooltip label="Walk here" withArrow openDelay={300}>

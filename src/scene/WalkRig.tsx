@@ -2,33 +2,28 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { LEVELS, groupOf, roomById } from '../model/apartment.ts';
-import { EYE_HEIGHT, groundAt, levelAt, resolveCollisions, roomAtHeight } from '../model/walk.ts';
+import { groundAt, levelAt, resolveCollisions, roomAtHeight } from '../model/walk.ts';
 import { PRESETS } from '../materials/library';
 import { SURFACE_BY_KEY, useStore } from '../state/store';
-import { sceneRegistry } from './registry';
+import { hitAt, measureAt } from './picking';
 
 const WALK_SPEED = 2.3;
 const RUN_SPEED = 4.4;
 const LOOK_SPEED = 0.0023;
-const raycaster = new THREE.Raycaster();
 
-/** Selects whatever lies under a point of the view (0,0 = screen centre): furniture, a lamp or a surface. */
-function pick(camera: THREE.Camera, ndcX: number, ndcY: number): void {
-  raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
-  const surfaces = [...sceneRegistry.meshes.values()].filter((m) => {
-    const kind = SURFACE_BY_KEY.get(m.userData.key)?.kind;
-    return m.visible && kind !== 'glass' && kind !== 'context' && !m.userData.decal;
-  });
-  const hit = raycaster.intersectObjects([...surfaces, ...sceneRegistry.objects.values()], true)[0];
-  // A hit lands on a part; the thing it belongs to is the first ancestor that says what it is.
-  let owner: THREE.Object3D | null = hit?.object ?? null;
-  while (owner && !owner.userData.pick && !owner.userData.key) owner = owner.parent;
+/** A click in the view: with the measure tool it drops a point, otherwise it selects what is there. */
+function pick(camera: THREE.Camera, ndcX: number, ndcY: number, keys: { alt: boolean; shift: boolean }): void {
   const state = useStore.getState();
-  if (owner?.userData.pick) {
-    state.pick(owner.userData.pick);
+  const hit = hitAt(camera, ndcX, ndcY, state.tool === 'measure');
+  if (state.tool === 'measure') {
+    if (hit) measureAt(hit, camera, keys, true);
     return;
   }
-  const surface = owner ? SURFACE_BY_KEY.get(owner.userData.key) : undefined;
+  if (hit?.owner?.userData.pick) {
+    state.pick(hit.owner.userData.pick);
+    return;
+  }
+  const surface = hit?.owner ? SURFACE_BY_KEY.get(hit.owner.userData.key) : undefined;
   state.pick(null);
   state.select(surface?.selectable ? surface.key : null);
 }
@@ -51,14 +46,15 @@ export function WalkRig() {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const gl = useThree((s) => s.gl);
   const teleport = useStore((s) => s.teleport);
-  const st = useRef({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vy: 0, keys: new Set<string>(), sync: 0, room: '' });
+  const walkFov = useStore((s) => s.walkFov);
+  const st = useRef({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vy: 0, keys: new Set<string>(), sync: 0, room: '', aim: 0 });
 
   // Stand where the store says; restore the overview lens on the way out.
   useEffect(() => {
     const p = useStore.getState().player;
     Object.assign(st.current, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: -0.04, vy: 0 });
     const lens = { fov: camera.fov, near: camera.near };
-    camera.fov = 74;
+    camera.fov = useStore.getState().walkFov;
     camera.near = 0.04;
     camera.updateProjectionMatrix();
     return () => {
@@ -68,6 +64,11 @@ export function WalkRig() {
       if (document.pointerLockElement === gl.domElement) document.exitPointerLock();
     };
   }, [camera, gl]);
+
+  useEffect(() => {
+    camera.fov = walkFov;
+    camera.updateProjectionMatrix();
+  }, [camera, walkFov]);
 
   useEffect(() => {
     if (!teleport) return;
@@ -80,13 +81,27 @@ export function WalkRig() {
     const el = gl.domElement;
     const s = st.current;
     let press: { x: number; y: number; moved: boolean } | null = null;
-    let lockRefused = false;
+    // Handing the mouse over to the view can be refused: browsers do it for about a second after
+    // Esc, and when the window does not have focus yet. One refusal just means "click again";
+    // only repeated ones mean capture is not on offer here, and clicks then select instead.
+    let refusals = 0;
+    let waiting: { x: number; y: number; keys: { alt: boolean; shift: boolean } } | null = null;
+    let lockedAt = 0;
     const locked = () => document.pointerLockElement === el;
+    const refused = () => {
+      const click = waiting;
+      if (!click) return;
+      waiting = null;
+      refusals += 1;
+      useStore.getState().patch({ capture: refusals >= 2 ? 'unavailable' : 'retry' });
+      if (refusals >= 2) pick(camera, click.x, click.y, click.keys);
+    };
     const inUi = (e: Event) => e.target instanceof HTMLElement && e.target.closest('[data-ui]') !== null;
 
     const look = (dx: number, dy: number) => {
-      s.yaw -= dx * LOOK_SPEED;
-      s.pitch = THREE.MathUtils.clamp(s.pitch - dy * LOOK_SPEED, -1.45, 1.45);
+      const speed = LOOK_SPEED * useStore.getState().lookSpeed;
+      s.yaw -= dx * speed;
+      s.pitch = THREE.MathUtils.clamp(s.pitch - dy * speed, -1.45, 1.45);
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (inUi(e) || e.metaKey || e.ctrlKey) return;
@@ -101,6 +116,9 @@ export function WalkRig() {
     const onBlur = () => s.keys.clear();
     const onMouseMove = (e: MouseEvent) => {
       if (locked()) {
+        // Browsers can report one huge bogus movement right as the mouse is captured (and now and
+        // then later); letting it through would spin the view at the moment of handover.
+        if (performance.now() - lockedAt < 120 || Math.abs(e.movementX) > 300 || Math.abs(e.movementY) > 300) return;
         look(e.movementX, e.movementY);
       } else if (press) {
         // No pointer lock (refused, or not offered here): drag to look instead.
@@ -115,25 +133,38 @@ export function WalkRig() {
       const p = press;
       press = null;
       if (!p || p.moved || e.button !== 0) return;
+      const keys = { alt: e.altKey, shift: e.shiftKey };
+      const r = el.getBoundingClientRect();
+      const x = ((e.clientX - r.left) / r.width) * 2 - 1, y = -((e.clientY - r.top) / r.height) * 2 + 1;
       if (locked()) {
-        pick(camera, 0, 0);
-      } else if (lockRefused || e.shiftKey) {
-        const r = el.getBoundingClientRect();
-        pick(camera, ((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+        pick(camera, 0, 0, keys);
+      } else if (e.shiftKey) {
+        pick(camera, x, y, keys);
       } else {
+        // Every click asks again, so capture comes back by itself once the browser allows it.
+        waiting = { x, y, keys };
+        window.focus();
         try {
           const request = el.requestPointerLock() as unknown as Promise<void> | undefined;
-          request?.catch?.(() => { lockRefused = true; });
+          request?.catch?.(refused);
         } catch {
-          lockRefused = true;
+          refused();
         }
       }
     };
     const onLockChange = () => {
-      useStore.getState().patch({ locked: locked() });
-      if (!locked()) s.keys.clear();
+      if (locked()) {
+        refusals = 0;
+        waiting = null;
+        lockedAt = performance.now();
+        useStore.getState().patch({ locked: true, capture: 'ok' });
+      } else {
+        useStore.getState().patch({ locked: false });
+        s.keys.clear();
+      }
     };
-    const onLockError = () => { lockRefused = true; };
+    // Older browsers report a refusal only through this event; newer ones also reject the request.
+    const onLockError = () => refused();
 
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
@@ -186,8 +217,18 @@ export function WalkRig() {
       s.vy = 0;
     }
 
-    camera.position.set(s.x, s.y + EYE_HEIGHT, s.z);
+    const app = useStore.getState();
+    camera.position.set(s.x, s.y + app.eyeHeight, s.z);
     camera.rotation.set(s.pitch, s.yaw, 0, 'YXZ');
+
+    // While a measurement is half drawn, its loose end follows the aiming dot.
+    s.aim += dt;
+    if (app.tool === 'measure' && app.measureStart && s.aim > 0.08 && document.pointerLockElement === gl.domElement) {
+      s.aim = 0;
+      camera.updateMatrixWorld();
+      const hit = hitAt(camera, 0, 0, true);
+      if (hit) measureAt(hit, camera, { alt: k.has('AltLeft') || k.has('AltRight'), shift: false }, false);
+    }
 
     // The UI (minimap, room label, lights) only needs a few updates a second.
     s.sync += dt;

@@ -5,6 +5,7 @@ import { ApartmentModel, Ground, SelectionOutline } from './ApartmentModel';
 import { Furnishings, Ghost } from './Furnishings';
 import { Lamps } from './Lamps';
 import { Lighting } from './Lighting';
+import { Measurements } from './Measure';
 import { sceneRegistry } from './registry';
 import { OrbitRig } from './OrbitRig';
 import { AdaptiveResolution, RenderOnDemand } from './Performance';
@@ -24,7 +25,7 @@ export function Viewer() {
       gl={{ antialias: false, powerPreference: 'high-performance' }}
       onPointerMissed={() => {
         const s = useStore.getState();
-        if (s.mode !== 'orbit' || s.placing) return;
+        if (s.mode !== 'orbit' || s.placing || s.tool === 'measure') return;
         s.select(null);
         s.pick(null);
       }}
@@ -40,6 +41,7 @@ export function Viewer() {
       </group>
       <SelectionOutline />
       <Ghost />
+      <Measurements />
       <Ground />
       {mode === 'orbit' ? <OrbitRig /> : <WalkRig />}
       <Effects />

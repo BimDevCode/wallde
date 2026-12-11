@@ -83,6 +83,23 @@ export type Placing =
   | { type: 'lamp'; kind: LampKind }
   | { type: 'furniture'; kind: string; product?: Product };
 
+/** What a click in the view does: pick and move things, or take measurements. */
+export type Tool = 'select' | 'measure';
+export type Point3 = [number, number, number];
+
+export interface Measure {
+  id: string;
+  a: Point3;
+  b: Point3;
+}
+
+/** Keeps only the largest of the three differences, so the measurement runs square to the building. */
+export function lockToAxis(a: Point3, p: Point3): Point3 {
+  const d = [Math.abs(p[0] - a[0]), Math.abs(p[1] - a[1]), Math.abs(p[2] - a[2])];
+  const axis = d.indexOf(Math.max(...d));
+  return [0, 1, 2].map((i) => (i === axis ? p[i] : a[i])) as Point3;
+}
+
 /** Plenty for a flat; each one costs shader work on every pixel. */
 export const MAX_LAMPS = 36;
 
@@ -104,11 +121,18 @@ interface AppState {
   quality: QualityId;
   /** Lower the resolution automatically when the frame rate drops. */
   autoResolution: boolean;
+  /** Walk-through lens: vertical field of view in degrees, and eye height above the floor in metres. */
+  walkFov: number;
+  eyeHeight: number;
+  /** Mouse-look sensitivity, as a multiple of the default. */
+  lookSpeed: number;
   customPresets: MaterialPreset[];
   panelOpen: boolean;
 
   // Transient
   locked: boolean;
+  /** Whether the browser hands the mouse over for looking around: fine, refused once, or not on offer. */
+  capture: 'ok' | 'retry' | 'unavailable';
   player: Player;
   teleport: { x: number; z: number; level: number; id: number; yaw?: number; pitch?: number } | null;
   focus: { x: number; y: number; z: number; id: number } | null;
@@ -121,6 +145,11 @@ interface AppState {
   /** Resolution scale in use right now, and the frame rate last measured while moving. */
   dpr: number;
   fps: number | null;
+  tool: Tool;
+  measures: Measure[];
+  /** First point of a measurement in progress, and where its second end would land right now. */
+  measureStart: Point3 | null;
+  measureHover: Point3 | null;
 
   setMode: (mode: Mode) => void;
   setVisibleLevel: (level: number) => void;
@@ -128,7 +157,12 @@ interface AppState {
   assign: (keys: string[], patch: Partial<Assignment>) => void;
   resetMaterials: () => void;
   setSun: (patch: Partial<AppState['sun']>) => void;
-  patch: (patch: Partial<Pick<AppState, 'ambient' | 'exposure' | 'ao' | 'shadows' | 'context' | 'panelOpen' | 'locked' | 'ghost' | 'autoResolution' | 'dpr' | 'fps'>>) => void;
+  patch: (patch: Partial<Pick<AppState, 'ambient' | 'exposure' | 'ao' | 'shadows' | 'context' | 'panelOpen' | 'locked' | 'ghost' | 'autoResolution' | 'dpr' | 'fps' | 'walkFov' | 'eyeHeight' | 'measureHover' | 'lookSpeed' | 'capture'>>) => void;
+  setTool: (tool: Tool) => void;
+  /** First click starts a measurement, the second finishes it; `square` keeps it along one axis. */
+  measureClick: (point: Point3, square?: boolean) => void;
+  removeMeasure: (id: string) => void;
+  clearMeasures: () => void;
   setQuality: (quality: QualityId) => void;
   setPlayer: (player: Player) => void;
   goToRoom: (roomId: string) => void;
@@ -197,11 +231,15 @@ export const useStore = create<AppState>()(
       context: true,
       quality: 'balanced',
       autoResolution: true,
+      walkFov: 70,
+      eyeHeight: 1.62,
+      lookSpeed: 1,
       customPresets: [],
       panelOpen: true,
 
       locked: false,
-      player: { x: 4.6, y: LEVELS[1].elevation, z: 12.3, yaw: 0.96, level: 1, roomId: START_ROOM.id },
+      capture: 'ok',
+      player: { x: 5.5, y: LEVELS[1].elevation, z: 12.65, yaw: 1.05, level: 1, roomId: START_ROOM.id },
       teleport: null,
       focus: null,
       picked: null,
@@ -210,8 +248,26 @@ export const useStore = create<AppState>()(
       rev: 0,
       dpr: startDpr('balanced'),
       fps: null,
+      tool: 'select',
+      measures: [],
+      measureStart: null,
+      measureHover: null,
 
-      setMode: (mode) => set({ mode, locked: false, placing: null, ghost: null }),
+      setMode: (mode) => set({ mode, locked: false, capture: 'ok', placing: null, ghost: null, measureStart: null, measureHover: null }),
+      setTool: (tool) => set({ tool, placing: null, ghost: null, measureStart: null, measureHover: null }),
+      measureClick: (point, square) =>
+        set((s) => {
+          const p = point.map((v) => Math.round(v * 1000) / 1000) as Point3;
+          if (!s.measureStart) return { measureStart: p, measureHover: null };
+          const b = square ? lockToAxis(s.measureStart, p) : p;
+          return {
+            measures: [...s.measures, { id: newId('measure'), a: s.measureStart, b }],
+            measureStart: null,
+            measureHover: null,
+          };
+        }),
+      removeMeasure: (id) => set((s) => ({ measures: s.measures.filter((m) => m.id !== id) })),
+      clearMeasures: () => set({ measures: [], measureStart: null, measureHover: null }),
       setVisibleLevel: (visibleLevel) => set({ visibleLevel }),
       select: (selected) => set(selected ? { selected, picked: null } : { selected }),
       assign: (keys, patch) =>
@@ -249,7 +305,7 @@ export const useStore = create<AppState>()(
         }
       },
       walkTo: (x, z, level) =>
-        set({ mode: 'walk', locked: false, placing: null, ghost: null, teleport: { x, z, level, id: ++requestId } }),
+        set({ mode: 'walk', locked: false, capture: 'ok', placing: null, ghost: null, teleport: { x, z, level, id: ++requestId } }),
       addCustomPreset: (preset) => {
         registerCustomPreset(preset);
         set((s) => ({ customPresets: [...s.customPresets, preset] }));
@@ -310,6 +366,7 @@ export const useStore = create<AppState>()(
       startPlacing: (placing) => {
         const s = get();
         if (!placing) return set({ placing: null, ghost: null });
+        if (s.tool !== 'select') set({ tool: 'select', measureStart: null, measureHover: null });
         if (s.mode === 'walk') {
           // No floor to click while walking: put it down a step and a half ahead, facing you.
           const { x, z, yaw, level } = s.player;
@@ -353,14 +410,41 @@ export const useStore = create<AppState>()(
     }),
     {
       name: 'botanika-5m2',
-      version: 5,
-      // Version 4 predates the render presets: keep everything the user arranged, adopt the new
-      // default rendering. Anything older is dropped rather than half-applied.
-      migrate: (saved, version) => (version === 4 ? { ...(saved as object), ao: false, quality: 'balanced' } : {}),
+      version: 6,
+      // Older saves are carried forward rather than dropped, so nothing the user arranged is lost.
+      // 4 → 5 brought the render presets. 5 → 6 re-traced the walls from the developer's flat card,
+      // which moved some of them by up to 12 cm: the sample furniture and the original light
+      // fittings are re-seated to fit, while anything the user placed stays exactly where it was.
+      migrate: (saved, version) => {
+        if (version < 4) return {} as AppState;
+        let state = saved as Partial<AppState>;
+        if (version === 4) state = { ...state, ao: false, quality: 'balanced' };
+        if (version <= 5) {
+          const seats = new Map(defaultLamps().map((l) => [l.id, l]));
+          const hadSample = (state.furniture ?? []).some((f) => f.id.startsWith('sample-'));
+          const hadSampleLamps = (state.lamps ?? []).some((l) => l.id.startsWith('sample-'));
+          state = {
+            ...state,
+            furniture: [
+              ...(state.furniture ?? []).filter((f) => !f.id.startsWith('sample-')),
+              ...(hadSample ? sampleFurniture() : []),
+            ],
+            lamps: [
+              ...(state.lamps ?? [])
+                .filter((l) => !l.id.startsWith('sample-'))
+                .map((l) => (seats.has(l.id) ? { ...l, x: seats.get(l.id)!.x, z: seats.get(l.id)!.z } : l)),
+              ...(hadSampleLamps ? sampleLamps() : []),
+            ],
+          };
+        }
+        // Whatever is still missing is filled in from the defaults when the save is merged.
+        return state as AppState;
+      },
       partialize: (s) => ({
         assignments: s.assignments, lamps: s.lamps, furniture: s.furniture, products: s.products, sun: s.sun,
         ambient: s.ambient, exposure: s.exposure, ao: s.ao, shadows: s.shadows, context: s.context,
-        quality: s.quality, autoResolution: s.autoResolution,
+        quality: s.quality, autoResolution: s.autoResolution, walkFov: s.walkFov, eyeHeight: s.eyeHeight,
+        lookSpeed: s.lookSpeed,
       }),
       // Saved finishes only apply to surfaces that still exist; new surfaces get defaults.
       merge: (saved, current) => {

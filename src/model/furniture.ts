@@ -233,6 +233,14 @@ export const FURNITURE: FurnitureDef[] = [
       box('screen', -w * 0.36, w * 0.36, h + 0.05, h + 0.05 + w * 0.41, -d / 2 + 0.1, -d / 2 + 0.14),
     ],
   },
+  {
+    kind: 'side-table', name: 'Round side table', search: 'stolik kawowy okrągły', category: 'living', size: [0.55, 0.55, 0.42], color: '#b08a5e',
+    build: (w, d, h) => [
+      cyl('main', 0, 0, Math.min(w, d), h - 0.03, h),
+      cyl('dark', 0, 0, 0.04, 0.02, h - 0.03),
+      cyl('dark', 0, 0, Math.min(w, d) * 0.55, 0, 0.02),
+    ],
+  },
   { kind: 'rug', name: 'Rug', search: 'dywan', category: 'living', size: [2.0, 1.4, 0.012], color: '#c9bca8', build: (w, d, h) => [box('main', -w / 2, w / 2, 0, h, -d / 2, d / 2)] },
   {
     kind: 'plant', name: 'Floor plant', search: 'roślina doniczkowa duża', category: 'living', size: [0.5, 0.5, 1.3], color: '#e8e4dc',
@@ -376,60 +384,61 @@ export const lampDef = (kind: LampKind): LampDef => LAMPS.find((l) => l.kind ===
 
 type Seed = [kind: string, level: number, x: number, z: number, rot: number, size?: [number, number, number], color?: string];
 
-/** One plausible way to furnish the flat — a demonstration, not the developer's fit-out. */
+/**
+ * The arrangement drawn on the developer's flat card, piece for piece where the
+ * catalogue has an equivalent. The card calls it indicative, and so is this.
+ */
 const SAMPLE: Seed[] = [
-  // 1 piętro — kitchen along the north wall of the living room
-  ['fridge', 1, 0.86, 7.9, 0],
-  ['kitchen-sink', 1, 1.76, 7.87, 0],
-  ['kitchen-hob', 1, 2.66, 7.87, 0],
-  ['kitchen-wall', 1, 2.06, 7.75, 0, [1.8, 0.35, 0.72]],
-  // Lounge on the west side, facing a TV on the west wall
-  ['tv-unit', 1, 0.4, 10.1, 90],
-  ['rug', 1, 1.65, 10.1, 90],
-  ['coffee-table', 1, 1.6, 10.1, 90],
-  ['sofa-3', 1, 2.86, 10.1, 270],
-  // Dining between the lounge and the stairs
-  ['dining-table', 1, 4.42, 10.0, 90],
-  ['chair', 1, 3.72, 9.6, 90],
-  ['chair', 1, 3.72, 10.4, 90],
-  ['chair', 1, 5.12, 9.6, 270],
-  ['chair', 1, 5.12, 10.4, 270],
-  ['plant', 1, 3.4, 12.75, 0],
-  ['sideboard', 1, 5.25, 6.86, 0, [1.1, 0.4, 0.9]],
-  ['toilet', 1, 4.05, 6.96, 0],
-  ['vanity', 1, 3.73, 7.92, 90, [0.5, 0.38, 0.85]],
-  ['plant', 1, 0.42, 13.55, 0, [0.4, 0.4, 0.9]],
+  // Parter — built-in closet in the vestibule
+  ['wardrobe', 0, 5.68, 1.64, 90, [1.06, 0.5, 2.3]],
 
-  // 2 piętro — Pokój (north-east)
-  ['bed-single', 2, 6.6, 1.3, 0],
-  ['desk', 2, 4.95, 0.52, 0],
-  ['wardrobe', 2, 6.45, 3.5, 180, [1.2, 0.6, 2.3]],
-  // Pokój 2 (north-west)
-  ['bed-double', 2, 1.24, 3.45, 90],
-  ['nightstand', 2, 0.4, 2.36, 90],
-  ['nightstand', 2, 0.4, 4.54, 90],
-  ['wardrobe', 2, 2.3, 5.2, 180],
-  // Pokój 3 (master)
-  ['bed-double', 2, 4.1, 11.75, 90, [1.8, 2.1, 1.0]],
-  ['nightstand', 2, 3.26, 10.62, 90],
-  ['nightstand', 2, 3.26, 12.88, 90],
-  ['wardrobe', 2, 3.1, 8.04, 0, [2.2, 0.6, 2.3]],
-  ['armchair', 2, 0.85, 9.55, 60],
-  // Łazienka
-  ['bathtub', 2, 6.73, 5.2, 90, [1.6, 0.75, 0.58]],
-  ['vanity', 2, 6.36, 6.26, 180],
-  ['toilet', 2, 5.48, 5.84, 90],
-  // Łazienka 2
-  ['shower', 2, 1.96, 6.09, 270],
-  ['toilet', 2, 1.1, 5.96, 0],
-  ['vanity', 2, 0.42, 6.62, 90, [0.7, 0.46, 0.85]],
+  // 1 piętro — kitchen along the north wall of the living room, fridge at its east end
+  ['kitchen-sink', 1, 1.1, 7.96, 0],
+  ['kitchen-hob', 1, 2.0, 7.96, 0],
+  ['kitchen-base', 1, 2.52, 7.96, 0, [0.45, 0.6, 0.9]],
+  ['fridge', 1, 3.05, 7.99, 0],
+  ['kitchen-wall', 1, 1.62, 7.84, 0, [2.25, 0.35, 0.72]],
+  // Dining table on the west side, four chairs
+  ['dining-table', 1, 1.42, 10.07, 90, [1.6, 0.8, 0.75]],
+  ['chair', 1, 0.8, 9.67, 90],
+  ['chair', 1, 0.8, 10.45, 90],
+  ['chair', 1, 2.04, 9.67, 270],
+  ['chair', 1, 2.04, 10.45, 270],
+  // Corner sofa by the south window, facing a TV on the stair wall
+  ['sofa-3', 1, 3.5, 11.75, 90, [2.4, 0.86, 0.8]],
+  ['armchair', 1, 4.32, 12.56, 180, [0.8, 0.86, 0.8], '#8c9198'],
+  ['side-table', 1, 4.27, 10.47, 0],
+  ['side-table', 1, 4.55, 11.05, 0, [0.45, 0.45, 0.36]],
+  ['tv-unit', 1, 5.72, 10.99, 270, [1.9, 0.35, 0.45]],
+  // WC
+  ['toilet', 1, 4.17, 7.02, 0],
+  ['vanity', 1, 3.71, 7.97, 90, [0.45, 0.34, 0.85]],
+
+  // 2 piętro — Pokój (north-east): wardrobe on the west wall, desk under the window, bed along the south wall
+  ['wardrobe', 2, 4.26, 1.08, 90, [1.78, 0.56, 2.3]],
+  ['desk', 2, 6.07, 0.5, 0, [1.2, 0.6, 0.75]],
+  ['bed-single', 2, 6.1, 3.33, 270, [0.94, 1.95, 0.9]],
+  // Pokój 2 (north-west): desk under the window, short bed, wardrobe along the south wall
+  ['desk', 2, 1.15, 2.3, 0],
+  ['bed-single', 2, 3.4, 3.2, 0, [0.94, 1.58, 0.9]],
+  ['wardrobe', 2, 2.37, 5.26, 180, [2.9, 0.56, 2.3]],
+  // Pokój 3 (master): bed with its head to the stair wall, wardrobe beside the door, desk on the west wall
+  ['bed-double', 2, 4.87, 10.37, 270, [1.6, 2.0, 1.0]],
+  ['nightstand', 2, 5.67, 9.32, 270],
+  ['nightstand', 2, 5.67, 11.42, 270],
+  ['wardrobe', 2, 5.6, 8.42, 270, [1.3, 0.6, 2.3]],
+  ['desk', 2, 0.5, 9.07, 90],
+  // Łazienka: basin on the north wall, WC against the shaft, shower in the south-east corner
+  ['vanity', 2, 6.65, 4.16, 0, [0.7, 0.42, 0.85]],
+  ['toilet', 2, 5.53, 5.94, 180],
+  ['shower', 2, 6.62, 6.07, 180, [1.0, 0.9, 2.0]],
+  // Łazienka 2 (en suite): bath along the north wall, basin on the west wall, WC on the east
+  ['bathtub', 2, 1.13, 6.02, 0, [1.5, 0.7, 0.58]],
+  ['vanity', 2, 0.41, 6.98, 90, [0.5, 0.45, 0.85]],
+  ['toilet', 2, 2.07, 6.92, 270],
   // Pom. gospodarcze
-  ['washer', 2, 2.84, 5.95, 0],
-  ['bookshelf', 2, 2.7, 6.9, 90],
-  // Terrace
-  ['armchair', 2, 0.75, 11.4, 90, [0.75, 0.75, 0.75], '#6f7f6a'],
-  ['armchair', 2, 0.75, 12.4, 90, [0.75, 0.75, 0.75], '#6f7f6a'],
-  ['coffee-table', 2, 1.65, 11.9, 90, [0.7, 0.5, 0.4]],
+  ['washer', 2, 2.82, 6.2, 90],
+  ['bookshelf', 2, 2.68, 7.2, 90, [0.8, 0.32, 2.0]],
 ];
 
 export function sampleFurniture(): FurnitureItem[] {
@@ -443,10 +452,10 @@ export function sampleFurniture(): FurnitureItem[] {
 /** Extra lamps that go with the sample layout. */
 export function sampleLamps(): Lamp[] {
   return [
-    { id: 'sample-lamp-dining', kind: 'pendant', level: 1, x: 4.42, z: 10.0, on: true, intensity: 7, color: '#ffd9a8', drop: 1.05 },
-    { id: 'sample-lamp-sofa', kind: 'floor', level: 1, x: 2.9, z: 8.72, on: true, intensity: 5, color: '#ffd9a8' },
-    { id: 'sample-lamp-kitchen-1', kind: 'spot', level: 1, x: 1.4, z: 8.1, on: true, intensity: 16, color: '#fff0dc', angle: 70 },
-    { id: 'sample-lamp-kitchen-2', kind: 'spot', level: 1, x: 2.5, z: 8.1, on: true, intensity: 16, color: '#fff0dc', angle: 70 },
+    { id: 'sample-lamp-dining', kind: 'pendant', level: 1, x: 1.42, z: 10.07, on: true, intensity: 7, color: '#ffd9a8', drop: 1.05 },
+    { id: 'sample-lamp-sofa', kind: 'floor', level: 1, x: 3.35, z: 10.25, on: true, intensity: 5, color: '#ffd9a8' },
+    { id: 'sample-lamp-kitchen-1', kind: 'spot', level: 1, x: 1.1, z: 8.25, on: true, intensity: 16, color: '#fff0dc', angle: 70 },
+    { id: 'sample-lamp-kitchen-2', kind: 'spot', level: 1, x: 2.2, z: 8.25, on: true, intensity: 16, color: '#fff0dc', angle: 70 },
   ];
 }
 

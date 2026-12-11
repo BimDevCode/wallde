@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { useThree, type ThreeEvent } from '@react-three/fiber';
 import { LEVELS } from '../model/apartment.ts';
 import { useStore, type Picked } from '../state/store';
+import { measureFromEvent } from './picking';
 
 const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const point = new THREE.Vector3();
@@ -32,7 +33,7 @@ export function usePlaceable(
   return {
     onPointerDown: (e: ThreeEvent<PointerEvent>) => {
       const s = useStore.getState();
-      if (s.mode !== 'orbit' || s.placing || e.button !== 0) return;
+      if (s.mode !== 'orbit' || s.placing || s.tool === 'measure' || e.button !== 0) return;
       e.stopPropagation();
       s.pick(target);
       const p = onFloor(e);
@@ -43,7 +44,15 @@ export function usePlaceable(
     },
     onPointerMove: (e: ThreeEvent<PointerEvent>) => {
       const d = drag.current;
-      if (!d) return;
+      if (!d) {
+        // Measuring: the loose end of the line should ride over furniture, not the floor behind it.
+        const s = useStore.getState();
+        if (s.tool === 'measure' && s.mode === 'orbit' && s.measureStart && target.type !== 'lamp') {
+          e.stopPropagation();
+          measureFromEvent(e, false);
+        }
+        return;
+      }
       e.stopPropagation();
       if (!d.moving && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 4) return;
       d.moving = true;
@@ -60,7 +69,12 @@ export function usePlaceable(
     },
     // Without this the click would carry on to the floor behind and select that instead.
     onClick: (e: ThreeEvent<MouseEvent>) => {
-      if (useStore.getState().mode === 'orbit' && !useStore.getState().placing) e.stopPropagation();
+      const s = useStore.getState();
+      if (s.mode !== 'orbit' || s.placing) return;
+      // Light fittings hang in front of what you want to measure, so measuring clicks pass through them.
+      if (s.tool === 'measure' && target.type === 'lamp') return;
+      e.stopPropagation();
+      if (s.tool === 'measure' && e.delta <= 4) measureFromEvent(e, true);
     },
   };
 }

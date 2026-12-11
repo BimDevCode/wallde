@@ -11,7 +11,6 @@ export interface Collider {
   x0: number; x1: number; z0: number; z1: number; y0: number; y1: number;
 }
 
-export const EYE_HEIGHT = 1.62;
 export const PLAYER_RADIUS = 0.22;
 /** Highest ledge you can walk up without jumping; also how far the body clears the floor. */
 const STEP = 0.5;
@@ -66,10 +65,16 @@ export interface Obstacle {
   y0: number; y1: number;
 }
 
-let obstacles: Obstacle[] = [];
+/**
+ * Kept on the global object rather than in this module: during development a
+ * hot reload can leave two copies of the module alive, and the one that moves
+ * the walker must see the furniture the other one was told about.
+ */
+const shared = globalThis as unknown as { __obstacles?: { list: Obstacle[] } };
+const held = (shared.__obstacles ??= { list: [] });
 
 export function setObstacles(list: Obstacle[]): void {
-  obstacles = list;
+  held.list = list;
 }
 
 const inSlab = (s: Slab, x: number, z: number) =>
@@ -118,7 +123,7 @@ export function resolveCollisions(x: number, z: number, feetY: number): [number,
       }
       moved = true;
     }
-    for (const o of obstacles) {
+    for (const o of held.list) {
       // Floors have steps you can climb; furniture does not, so anything taller than a rug is in the way.
       if (o.y1 <= feetY + RUG || o.y0 >= hi) continue;
       // Work in the box's own frame, where it is axis-aligned, then turn the answer back.
@@ -167,5 +172,5 @@ export function roomAtHeight(x: number, z: number, feetY: number): Room | undefi
 
 // Lets the movement rules be exercised from the browser console during development.
 if (import.meta.env?.DEV) {
-  (globalThis as unknown as { __walk: object }).__walk = { resolveCollisions, groundAt, obstacles: () => obstacles };
+  (globalThis as unknown as { __walk: object }).__walk = { resolveCollisions, groundAt, obstacles: () => held.list };
 }

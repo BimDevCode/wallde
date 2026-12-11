@@ -5,6 +5,7 @@ import type { ThreeEvent } from '@react-three/fiber';
 import type { Surface } from '../model/build.ts';
 import { FIXED_MATERIALS, materialFor } from '../materials/library';
 import { SURFACES, useStore, type Mode } from '../state/store';
+import { measureFromEvent } from './picking';
 import { SOLID_LAYER } from './quality';
 import { sceneRegistry } from './registry';
 
@@ -41,7 +42,8 @@ const isDecal = (kind: Surface['kind']) => kind === 'shade' || kind === 'shadeCe
 function SurfaceMesh({ surface }: { surface: Surface }) {
   const assignment = useStore((s) => (surface.selectable ? s.assignments[surface.key] : undefined));
   const visible = useStore((s) => isVisible(surface, s.mode, s.visibleLevel, s.context, s.ao));
-  const placing = useStore((s) => s.placing !== null);
+  // Pointer tracking is only wired up while something needs it: an item being placed, or a measurement.
+  const placing = useStore((s) => s.placing !== null || s.tool === 'measure');
   const material = useMemo(
     () => (assignment ? materialFor(assignment) : FIXED_MATERIALS[surface.kind] ?? FALLBACK),
     [assignment, surface.kind],
@@ -66,6 +68,10 @@ function SurfaceMesh({ surface }: { surface: Surface }) {
     if (state.mode !== 'orbit' || !e.object.visible) return;
     e.stopPropagation();
     if (e.delta > 4) return;
+    if (state.tool === 'measure') {
+      measureFromEvent(e, true);
+      return;
+    }
     if (state.placing) {
       // Something is waiting to be put down: floors take it, everything else ignores the click.
       if (surface.kind === 'floor') state.placeAt(e.point.x, e.point.z, surface.level);
@@ -76,13 +82,19 @@ function SurfaceMesh({ surface }: { surface: Surface }) {
   };
   const onDoubleClick = (e: ThreeEvent<MouseEvent>) => {
     const state = useStore.getState();
-    if (state.mode !== 'orbit' || state.placing || !e.object.visible) return;
+    if (state.mode !== 'orbit' || state.placing || state.tool === 'measure' || !e.object.visible) return;
     e.stopPropagation();
     if (surface.kind === 'floor') state.walkTo(e.point.x, e.point.z, surface.level);
   };
   const onPointerMove = (e: ThreeEvent<PointerEvent>) => {
     const state = useStore.getState();
-    if (!state.placing || state.mode !== 'orbit' || !e.object.visible) return;
+    if (state.mode !== 'orbit' || !e.object.visible) return;
+    if (state.tool === 'measure') {
+      e.stopPropagation();
+      measureFromEvent(e, false);
+      return;
+    }
+    if (!state.placing) return;
     e.stopPropagation();
     const x = Math.round(e.point.x / 0.05) * 0.05, z = Math.round(e.point.z / 0.05) * 0.05;
     const g = state.ghost;
